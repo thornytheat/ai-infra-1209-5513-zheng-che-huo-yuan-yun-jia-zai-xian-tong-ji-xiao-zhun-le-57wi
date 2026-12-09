@@ -81,13 +81,21 @@ class SchemaEditionRepository:
         cursor = self.get_cursor()
         if cursor is None:
             raise FreightDomainError("NO_ACTIVE_SCHEMA", "No schema edition has been published yet")
+        return self.get_edition_by_id(cursor.active_edition_id)
+
+    def get_edition_by_id(self, edition_id: str) -> FeatureSchemaEdition:
+        """Load any persisted edition (including rolled-back candidates) by id."""
         with self._storage.read_conn() as conn:
             row = conn.execute(
                 "SELECT * FROM schema_editions WHERE edition_id = ?",
-                (cursor.active_edition_id,),
+                (edition_id,),
             ).fetchone()
         if row is None:
-            raise FreightDomainError("NO_ACTIVE_SCHEMA", f"Cursor references missing edition: {cursor.active_edition_id}")
+            raise FreightDomainError(
+                "EDITION_NOT_FOUND",
+                f"Unknown edition_id: {edition_id}",
+                {"edition_id": edition_id},
+            )
         return self._row_to_edition(row)
 
     def find_edition_for_instant(self, instant_utc: str) -> FeatureSchemaEdition:

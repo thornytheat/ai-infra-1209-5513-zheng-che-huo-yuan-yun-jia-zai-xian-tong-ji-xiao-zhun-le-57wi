@@ -25,6 +25,10 @@ class LaneFeatureBridgeService:
     def bridge_one(self, snapshot: LegacyHaulSnapshot, edition: FeatureSchemaEdition) -> BridgedCorridorFeatures:
         return self._adapter.transform(snapshot, edition)
 
+    def bridge_direct(self, snapshot: LegacyHaulSnapshot, edition: FeatureSchemaEdition) -> BridgedCorridorFeatures:
+        """Cache-free per-sample bridge for the batch-invariant fast path."""
+        return self._adapter.transform_direct(snapshot, edition)
+
     def bridge_batch(
         self,
         snapshots: Sequence[LegacyHaulSnapshot],
@@ -39,4 +43,6 @@ class LaneFeatureBridgeService:
             "cache_hits": self._adapter.cache_hits,
             "cache_misses": self._adapter.cache_misses,
             "invalidation_count": self._adapter.invalidation_count,
+            "cache_evictions": self._adapter._cache.evictions,
+            "cache_max_entries": self._adapter._cache.max_entries,
         }

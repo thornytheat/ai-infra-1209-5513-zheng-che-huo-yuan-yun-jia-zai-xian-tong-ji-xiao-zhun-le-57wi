@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from bisect import bisect_right
 
+from freight_bid_feats.core.bounded_cache import BoundedLRUCache
 from freight_bid_feats.core.freight_store import canonical_digest
 from freight_bid_feats.haul_schema_registry.contracts import FeatureSchemaEdition
 from freight_bid_feats.lane_feature_bridge.contracts import (
@@ -16,9 +17,9 @@ from freight_bid_feats.lane_feature_bridge.contracts import (
 class CorridorFeatureAdapter:
     """Adapts v1/v2 freight snapshots to target schema edition with strict config_hash cache isolation."""
 
-    def __init__(self) -> None:
+    def __init__(self, cache_max_entries: int | None = None) -> None:
         self._active_config_hash: str | None = None
-        self._cache: dict[str, BridgedCorridorFeatures] = {}
+        self._cache: BoundedLRUCache = BoundedLRUCache(max_entries=cache_max_entries, name="bridge")
         self.invalidation_count: int = 0
         self.cache_hits: int = 0
         self.cache_misses: int = 0
@@ -51,30 +52,15 @@ class CorridorFeatureAdapter:
         idx = bisect_right(bins, distance_km) - 1
         return max(0, min(idx, len(bins) - 2))
 
-    def transform(self, snapshot: LegacyHaulSnapshot, edition: FeatureSchemaEdition) -> BridgedCorridorFeatures:
-        # Enforce TRAP-54: cache is bound to edition.config_hash and auto-invalidated on change
-        self.invalidate_for_hash(edition.config_hash)
-        key = self._compute_cache_key(snapshot, edition)
-        cached = self._cache.get(key)
-        if cached is not None:
-            self.cache_hits += 1
-            return BridgedCorridorFeatures(
-                sample_id=cached.sample_id,
-                lane_code=cached.lane_code,
-                province_pair=cached.province_pair,
-                source_version=cached.source_version,
-                target_edition_id=cached.target_edition_id,
-                config_hash=cached.config_hash,
-                norm_distance_km=cached.norm_distance_km,
-                ton_km_density=cached.ton_km_density,
-                axle_load_ratio=cached.axle_load_ratio,
-                toll_per_km=cached.toll_per_km,
-                corridor_bin_idx=cached.corridor_bin_idx,
-                cache_hit=True,
-                bridge_notes=cached.bridge_notes,
-            )
+    def compute_features(
+        self, snapshot: LegacyHaulSnapshot, edition: FeatureSchemaEdition, cache_hit: bool = False
+    ) -> BridgedCorridorFeatures:
+        """Pure per-sample bridge math with no cache-key hashing or cache storage.
 
-        self.cache_misses += 1
+        The mixed-batch fast path calls this directly so that 10k unique quotes
+        pay neither the per-item SHA-256 key cost nor retain cache entries.
+        Output values are identical to :meth:`transform` on a cache miss.
+        """
         notes: list[str] = []
         dist = snapshot.distance_km
         tons = snapshot.cargo_tons
@@ -113,7 +99,7 @@ class CorridorFeatureAdapter:
             notes.append("missing_toll_rate")
 
         bin_idx = self._bin_distance(dist, edition.corridor_bins)
-        result = BridgedCorridorFeatures(
+        return BridgedCorridorFeatures(
             sample_id=snapshot.sample_id,
             lane_code=snapshot.lane_code,
             province_pair=snapshot.province_pair,
@@ -125,8 +111,40 @@ class CorridorFeatureAdapter:
             axle_load_ratio=axle_load_ratio,
             toll_per_km=toll_per_km,
             corridor_bin_idx=bin_idx,
-            cache_hit=False,
+            cache_hit=cache_hit,
             bridge_notes=tuple(notes),
         )
+
+    def transform_direct(
+        self, snapshot: LegacyHaulSnapshot, edition: FeatureSchemaEdition
+    ) -> BridgedCorridorFeatures:
+        """Cache-free transform used by the high-throughput mixed-batch runner."""
+        return self.compute_features(snapshot, edition, cache_hit=False)
+
+    def transform(self, snapshot: LegacyHaulSnapshot, edition: FeatureSchemaEdition) -> BridgedCorridorFeatures:
+        # Enforce TRAP-54: cache is bound to edition.config_hash and auto-invalidated on change
+        self.invalidate_for_hash(edition.config_hash)
+        key = self._compute_cache_key(snapshot, edition)
+        cached = self._cache.get(key)
+        if cached is not None:
+            self.cache_hits += 1
+            return BridgedCorridorFeatures(
+                sample_id=cached.sample_id,
+                lane_code=cached.lane_code,
+                province_pair=cached.province_pair,
+                source_version=cached.source_version,
+                target_edition_id=cached.target_edition_id,
+                config_hash=cached.config_hash,
+                norm_distance_km=cached.norm_distance_km,
+                ton_km_density=cached.ton_km_density,
+                axle_load_ratio=cached.axle_load_ratio,
+                toll_per_km=cached.toll_per_km,
+                corridor_bin_idx=cached.corridor_bin_idx,
+                cache_hit=True,
+                bridge_notes=cached.bridge_notes,
+            )
+
+        self.cache_misses += 1
+        result = self.compute_features(snapshot, edition, cache_hit=False)
         self._cache[key] = result
         return result

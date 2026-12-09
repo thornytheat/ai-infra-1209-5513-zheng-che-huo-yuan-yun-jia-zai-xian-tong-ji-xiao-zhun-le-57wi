@@ -55,6 +55,10 @@ class HaulSchemaRegistryService:
     def current_edition(self) -> FeatureSchemaEdition:
         return self._repo.get_active_edition()
 
+    def get_edition(self, edition_id: str) -> FeatureSchemaEdition:
+        """Fetch a persisted edition by id, including editions that were rolled back."""
+        return self._repo.get_edition_by_id(edition_id)
+
     def current_cursor(self) -> SchemaCursor | None:
         return self._repo.get_cursor()
 

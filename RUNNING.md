@@ -15,3 +15,11 @@ PYTHONPATH=src python3 -m pytest -q
 ```
 
 请优先使用仓库自带的 CLI 子命令（如 `demo`/`run`、`bench`、`fuzz`/`fault-replay`）进行终端探测、压测与对抗验证；启动服务时直接沿用 README 里的本地命令，去掉 `docker compose exec -T app`。
+
+旺季 incident 验证（零依赖，约 5 秒内完成）：
+
+```sh
+PYTHONPATH=src python3 -m freight_bid_feats.cli fuzz --cases 24      # 乱序/补齐 vs 独算逐笔对账
+PYTHONPATH=src python3 -m freight_bid_feats.cli fault-replay --quotes 160
+PYTHONPATH=src python3 -m freight_bid_feats.cli bench --n 10000        # 加速≥1.2 且峰值RSS不超基线
+```

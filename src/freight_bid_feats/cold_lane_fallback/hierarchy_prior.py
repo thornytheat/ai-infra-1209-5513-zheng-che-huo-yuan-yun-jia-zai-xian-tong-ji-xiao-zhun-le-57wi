@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import threading
 from typing import Sequence
 
 from freight_bid_feats.cold_lane_fallback.contracts import (
@@ -34,18 +35,33 @@ class HierarchyPriorResolver:
         self._storage = storage
         self._temperature = max(0.1, float(temperature))
         self._min_lane_samples = max(1, int(min_lane_samples))
+        self._cache_lock = threading.RLock()
+        # ``_cached_hash`` / ``_prior_cache`` mirror the most recently resolved
+        # hash for cache_stats() and the TRAP-54 invalidation hook.
         self._cached_hash: str | None = None
         self._prior_cache: dict[tuple[str, str], HierarchicalLanePrior] = {}
+        # Per-config-hash prior stores. During a concurrent version switch,
+        # quotes pinned to the old edition and quotes on the new edition are
+        # processed by different threads simultaneously; a single shared cache
+        # would let one hash's priors overwrite the other's and produce
+        # batch/solo divergence in the cold-start decision.
+        self._hash_caches: dict[str, dict[tuple[str, str], HierarchicalLanePrior]] = {}
         self.invalidation_count: int = 0
 
     def invalidate_for_hash(self, config_hash: str) -> bool:
-        """Drop prior cache when schema config_hash changes (TRAP-54)."""
-        if self._cached_hash != config_hash:
-            self._prior_cache.clear()
-            self._cached_hash = config_hash
-            self.invalidation_count += 1
-            return True
-        return False
+        """Record a config_hash change (TRAP-54).
+
+        The per-hash stores stay isolated; the legacy active view is dropped so
+        cache_stats() reflects the newest hash. Prior rows for a hash are
+        content-addressed by ``config_hash`` in SQLite and reloaded on demand.
+        """
+        with self._cache_lock:
+            if self._cached_hash != config_hash:
+                self._prior_cache = {}
+                self._cached_hash = config_hash
+                self.invalidation_count += 1
+                return True
+            return False
 
     def upsert_priors(self, priors: Sequence[HierarchicalLanePrior]) -> int:
         with self._storage.write_tx() as conn:
@@ -66,13 +82,23 @@ class HierarchyPriorResolver:
                         item.sample_count,
                     ),
                 )
-        self._prior_cache.clear()
+        # Seeded/updated priors may change any hash's contents; drop all stores.
+        with self._cache_lock:
+            self._hash_caches.clear()
+            self._prior_cache = {}
         return len(priors)
 
     def _load_priors_for_hash(self, config_hash: str) -> dict[tuple[str, str], HierarchicalLanePrior]:
         self.invalidate_for_hash(config_hash)
-        if self._prior_cache:
-            return self._prior_cache
+        with self._cache_lock:
+            cache = self._hash_caches.get(config_hash)
+            if cache is None:
+                cache = {}
+                self._hash_caches[config_hash] = cache
+            # Expose the requested hash's store as the active stats view.
+            self._prior_cache = cache
+        if cache:
+            return cache
         with self._storage.read_conn() as conn:
             rows = conn.execute(
                 "SELECT scope_level, scope_key, stats_json FROM lane_priors WHERE config_hash = ?",
@@ -82,8 +108,9 @@ class HierarchyPriorResolver:
         for row in rows:
             prior = HierarchicalLanePrior.from_dict(json.loads(str(row["stats_json"])))
             loaded[(prior.scope_level, prior.scope_key)] = prior
-        self._prior_cache = loaded
-        return loaded
+        with self._cache_lock:
+            cache.update(loaded)
+        return cache
 
     def resolve(
         self,

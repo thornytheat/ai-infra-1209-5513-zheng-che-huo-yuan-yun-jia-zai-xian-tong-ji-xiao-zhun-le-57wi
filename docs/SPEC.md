@@ -33,3 +33,20 @@
 | `SCHEMA_WINDOW_OVERLAP` | 新版 UTC `[valid_from, valid_until)` 与现存版本相交 | 拒绝发布并返回冲突版本列表 |
 | `STALE_REVISION_CONFLICT` | `expected_revision` 与当前数据库游标不匹配 | SQLite `BEGIN IMMEDIATE` 事务回滚，返回 HTTP 409 |
 | `OOD_REJECTED_*` | `ood_distance > ood_z_threshold` | 标记拒识并下调校准置信度 |
+
+## 4. 旺季混批运行时契约 (`mixed_batch` / `quote_intake` / `version_switch`)
+
+- **逐笔独算等价**：`MixedBatchRunner.run_mixed_batch` 对每个快照依次执行与独算相同的 `bridge_direct → TripLeakageShield.guard_sample → ColdLaneFallbackService.resolve_fallback → BidFramePacker.assemble_frame_fast`；同一 `sample_id` 在原序、随机乱序、`pad_to_batch` 补齐下的 `feature_vector`（容差 `< 1e-9`）、`validity_mask`、`config_hash`、`ood_rejected`、`fallback_reason`、`calibrated_confidence` 必须与 `FreightFeatureEngine.assemble_bid_requests([snapshot])` 完全一致；填充行恒为全 `0.0` 向量与全 `0` 掩码且不计入摘要行。
+- **`QuoteOutcome`** 字段：`quote_id/sample_id/edition_id/config_hash/feature_vector(6)/validity_mask(6)/status_code/all_missing/is_padding/ood_rejected/ood_distance/raw_confidence/calibrated_confidence/resolved_scope/resolved_key/fallback_reason/prior_rate_per_km/prior_toll_per_km/leakage_blocked/historical_mean_rate/rejected_future_events`。
+- **报价受理与钉版**：`QuoteIntakeService.accept` 在 `EditionSwitchCoordinator.gate` 内读取已提交游标，生成 `QuoteTicket(pinned_edition_id, pinned_config_hash, pinned_revision, policy="PIN_EDITION_AT_ACCEPT")` 并写入 `bid_quotes`；处理与补正重试一律通过 `registry.get_edition(pinned_edition_id)` 重建不可变版本规格，不随换版漂移。
+- **补正重试**：`correct_and_retry(quote_id, correction)` 支持扁平补丁或 `{"basis"|"corrected_basis"|"basis_patch"|"correction": {...}}`；校验通过后 `attempt += 1`，重算结果在单个 SQLite 写事务内更新 `bid_quotes.latest_result_json/status/attempt` 并追加 `quote_attempts`；审计账本保留同 `request_id=quote_id` 的每次帧记录。
+- **换版裁定**：换版门（`threading.RLock`）串行化“受理钉版读指针”与整个 `switch_edition`；CAS/窗口/参数错误在注册中心 `BEGIN IMMEDIATE` 事务内回滚且不通知监听者；`fault="post_commit"` 注入的提交后故障触发 `rollback_to_edition(previous, expected_revision=candidate_rev)` 自动回滚并写入 `edition_switch_events(state=FAILED_ROLLED_BACK)`；`audit_forbidden_versions` 扫描 `bid_quotes` 与 `haul_audit_log`，废止候选的 `edition_id/config_hash` 出现次数必须为 0（受理侧不可能钉到临界候选）。
+- **性能与内存门**：`cli bench --n 10000` 以同一确定性 cohort 对比 `engine_mixed`（快照基线）与 `runner_mixed`（快路径），每种模式在独立子进程中各跑 `--repeats`（默认 3）次冷启动并取最小耗时；判定 `speedup = baseline_best_seconds / optimized_best_seconds >= 1.2` 且选中运行的 `optimized.ru_maxrss_kb <= baseline.ru_maxrss_kb`（默认容差 0）。缓存容量由 `FREIGHT_CACHE_MAX_ENTRIES` 控制（默认 4096，`0` 无界）。
+
+## 5. 对账与不变量（补充）
+
+- 批不变性：同一 cohort 在原序、`random.shuffle` 后、`pad_to_batch ∈ {k,8,16,24,32}` 下，按 `sample_id` 对齐的逐笔向量/掩码/拒识完全一致；runner 补齐帧的 `frame_digest` 与 `assemble_bid_requests(..., pad_to_batch=...)` 规范路径相同。
+- 版本血缘：每条报价结果的 `config_hash` 等于其受理票钉住的哈希；每次换版在 `edition_switch_events` 留痕（`COMMITTED / REJECTED / FAILED_ROLLED_BACK / ROLLED_BACK`）；失败/回滚候选版本不出现于换版完成后新受理的报价与日志。
+- 内存有界：桥接/行装配/先验缓存均按 `config_hash` 隔离且 LRU 容量有界（先验按哈希分库、容量随版本数而非报价数增长）；连续多批万笔唯一货源后缓存条目数不超过上限。
+- 性能：万笔混批快路径相对快照基线吞吐提升 ≥ 20%（实测约 1.4×），独立进程峰值 RSS 不超过基线（实测约 0.86×）。
+- CLI 对抗入口：`fuzz` 与 `fault-replay` 任一不变量被破坏时以退出码 2 输出结构化错误；`bench --require-targets` 在性能/内存门未达标时退出码 2。

@@ -23,9 +23,14 @@ class HaulLineageLedger:
     def __init__(self, storage: FreightSqliteStorage) -> None:
         self._storage = storage
 
-    def append_frame(self, frame: AssembledBidFrame) -> HaulJournalEntry:
+    def append_frame(
+        self,
+        frame: AssembledBidFrame,
+        payload_dict: dict[str, Any] | None = None,
+    ) -> HaulJournalEntry:
         created_at = _now_utc_z()
-        payload_text = json.dumps(frame.to_dict(), sort_keys=True, ensure_ascii=False)
+        payload_obj = payload_dict if payload_dict is not None else frame.to_dict()
+        payload_text = json.dumps(payload_obj, sort_keys=True, ensure_ascii=False)
         with self._storage.write_tx() as conn:
             cursor = conn.execute(
                 """
