@@ -1,0 +1,25 @@
+{
+  "description": "Schema migration sequence from v2 base to v3 holiday toll corridor calibration",
+  "editions": [
+    {
+      "edition_id": "freight_schema_v2_base",
+      "expected_revision": 0,
+      "valid_from_utc": "2026-01-01T00:00:00Z",
+      "valid_until_utc": "2027-01-01T00:00:00Z",
+      "corridor_bins": [0.0, 150.0, 450.0, 900.0, 1800.0, 4000.0],
+      "tonnage_scale": 30.0,
+      "toll_multiplier": 1.0,
+      "ood_z_threshold": 3.2
+    },
+    {
+      "edition_id": "freight_schema_v3_peak",
+      "expected_revision": 1,
+      "valid_from_utc": "2027-01-01T00:00:00Z",
+      "valid_until_utc": "2028-01-01T00:00:00Z",
+      "corridor_bins": [0.0, 200.0, 600.0, 1200.0, 2400.0, 4500.0],
+      "tonnage_scale": 35.0,
+      "toll_multiplier": 1.15,
+      "ood_z_threshold": 2.8
+    }
+  ]
+}

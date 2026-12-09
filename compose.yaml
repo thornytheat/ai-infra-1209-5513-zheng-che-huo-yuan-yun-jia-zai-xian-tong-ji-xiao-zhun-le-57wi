@@ -1,0 +1,11 @@
+services:
+  freight-bid-feats:
+    build: .
+    ports:
+      - "${PORT:-18513}:8000"
+    environment:
+      PYTHONPATH: /app/src
+      HOST: "0.0.0.0"
+      PORT: "8000"
+      FREIGHT_DB_PATH: /tmp/freight_bid_feats.sqlite3
+      FREIGHT_CONFIG_PATH: /app/configs/freight_runtime.json

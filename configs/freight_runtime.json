@@ -1,0 +1,50 @@
+{
+  "default_edition": {
+    "edition_id": "freight_schema_v2_base",
+    "expected_revision": 0,
+    "valid_from_utc": "2026-01-01T00:00:00Z",
+    "valid_until_utc": "2027-01-01T00:00:00Z",
+    "corridor_bins": [0.0, 150.0, 450.0, 900.0, 1800.0, 4000.0],
+    "tonnage_scale": 30.0,
+    "toll_multiplier": 1.0,
+    "ood_z_threshold": 3.2
+  },
+  "seed_priors": [
+    {
+      "scope_level": "lane",
+      "scope_key": "SH-SZ-01",
+      "mean_rate_per_km": 4.65,
+      "std_rate_per_km": 0.45,
+      "mean_toll_per_km": 1.25,
+      "std_toll_per_km": 0.2,
+      "sample_count": 48
+    },
+    {
+      "scope_level": "province_pair",
+      "scope_key": "SH-GD",
+      "mean_rate_per_km": 4.4,
+      "std_rate_per_km": 0.6,
+      "mean_toll_per_km": 1.18,
+      "std_toll_per_km": 0.25,
+      "sample_count": 26
+    },
+    {
+      "scope_level": "province_pair",
+      "scope_key": "BJ-TJ",
+      "mean_rate_per_km": 5.1,
+      "std_rate_per_km": 0.55,
+      "mean_toll_per_km": 1.35,
+      "std_toll_per_km": 0.22,
+      "sample_count": 19
+    },
+    {
+      "scope_level": "global",
+      "scope_key": "ALL",
+      "mean_rate_per_km": 4.2,
+      "std_rate_per_km": 0.85,
+      "mean_toll_per_km": 1.15,
+      "std_toll_per_km": 0.35,
+      "sample_count": 500
+    }
+  ]
+}

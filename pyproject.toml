@@ -1,0 +1,13 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "freight_bid_feats"
+version = "0.1.0"
+description = "Truckload freight bid online feature schema compatibility and cold-lane fallback service"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+freight-bid-feats = "freight_bid_feats.cli:main"

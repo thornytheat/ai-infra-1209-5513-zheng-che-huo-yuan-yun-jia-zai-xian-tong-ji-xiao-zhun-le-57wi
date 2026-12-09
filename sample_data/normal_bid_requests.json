@@ -1,0 +1,42 @@
+{
+  "description": "Normal truckload bid request snapshots across v1 and v2 schemas",
+  "requests": [
+    {
+      "sample_id": "BID-NORM-001",
+      "lane_code": "SH-SZ-01",
+      "province_pair": "SH-GD",
+      "request_ts_utc": "2026-06-15T08:30:00Z",
+      "schema_version": "v1",
+      "distance_km": 1420.0,
+      "cargo_tons": 24.0,
+      "axle_count": 6,
+      "estimated_toll_yuan": 1760.0,
+      "historical_events": [
+        {
+          "event_id": "TRIP-9001",
+          "lane_code": "SH-SZ-01",
+          "event_ts_utc": "2026-06-13T11:20:00Z",
+          "settled_rate_yuan": 6610.0
+        },
+        {
+          "event_id": "TRIP-9002",
+          "lane_code": "SH-SZ-01",
+          "event_ts_utc": "2026-06-14T16:40:00Z",
+          "settled_rate_yuan": 6580.0
+        }
+      ]
+    },
+    {
+      "sample_id": "BID-NORM-002",
+      "lane_code": "NEW-SH-GZ-09",
+      "province_pair": "SH-GD",
+      "request_ts_utc": "2026-06-15T08:45:00Z",
+      "schema_version": "v2",
+      "distance_km": 1380.0,
+      "cargo_tons": 18.0,
+      "axle_count": 4,
+      "estimated_toll_yuan": 1620.0,
+      "historical_events": []
+    }
+  ]
+}

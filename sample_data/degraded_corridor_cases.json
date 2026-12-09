@@ -1,0 +1,45 @@
+{
+  "description": "Degraded corridor requests with post-dispatch leakage, OOD tolls, and all-missing features",
+  "requests": [
+    {
+      "sample_id": "BID-DEGRADED-LEAK-OOD",
+      "lane_code": "COLD-XJ-03",
+      "province_pair": "XJ-QH",
+      "request_ts_utc": "2026-06-15T08:30:00Z",
+      "schema_version": "v1",
+      "distance_km": 2800.0,
+      "cargo_tons": 32.0,
+      "axle_count": 6,
+      "estimated_toll_yuan": 24000.0,
+      "metadata": {
+        "actual_unload_ts": "2026-06-17T10:00:00Z",
+        "final_settlement_yuan": 15200.0
+      },
+      "historical_events": [
+        {
+          "event_id": "TRIP-PAST-01",
+          "lane_code": "COLD-XJ-03",
+          "event_ts_utc": "2026-06-10T09:00:00Z",
+          "settled_rate_yuan": 11900.0
+        },
+        {
+          "event_id": "TRIP-FUTURE-02",
+          "lane_code": "COLD-XJ-03",
+          "event_ts_utc": "2026-06-16T09:00:00Z",
+          "settled_rate_yuan": 19500.0
+        }
+      ]
+    },
+    {
+      "sample_id": "BID-DEGRADED-MISSING",
+      "lane_code": "COLD-NM-08",
+      "province_pair": "NM-SX",
+      "request_ts_utc": "2026-06-15T09:00:00Z",
+      "schema_version": "v1",
+      "distance_km": null,
+      "cargo_tons": null,
+      "axle_count": null,
+      "estimated_toll_yuan": null
+    }
+  ]
+}
